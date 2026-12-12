@@ -8,3 +8,4 @@ debug.txt
 error_screenshot.png
 Daivik_Awasthi_Resume.pdf
 launchd.*.log
+__pycache__/
