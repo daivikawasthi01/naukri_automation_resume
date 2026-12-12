@@ -15,32 +15,53 @@ from selenium.webdriver.support.ui import WebDriverWait
 # ------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 RESUME_PATH = BASE_DIR / "Daivik_Awasthi_Resume.pdf"
-# Copy of the Chrome profile that is already logged in to Naukri.
-# Created by copy_chrome_profile.sh. No credentials are used.
-CHROME_USER_DATA = BASE_DIR / "chrome_profile"
-CHROME_PROFILE_DIR = os.getenv("CHROME_PROFILE_DIR", "Default")
+# Dedicated Chrome profile used only by this script. Log in once with
+# `python naukri.py --login`; the session then persists in this folder.
+# No credentials are stored by the script.
+CHROME_USER_DATA = BASE_DIR / "naukri_profile"
 NAUKRI_PROFILE_URL = "https://www.naukri.com/mnjuser/profile"
 
 
-def update_naukri():
-    if not (CHROME_USER_DATA / "Local State").exists():
-        raise RuntimeError(
-            "chrome_profile/ not found. Close Chrome and run copy_chrome_profile.sh first."
-        )
-    if not RESUME_PATH.exists():
-        raise RuntimeError(f"Resume not found: {RESUME_PATH}")
-
+def build_driver():
     options = Options()
+    # Naukri's CDN returns "Access Denied" to headless Chrome, so run headed
+    # unless HEADLESS=1 is set explicitly.
     if os.getenv("HEADLESS") == "1":
         options.add_argument("--headless=new")
     options.add_argument(f"--user-data-dir={CHROME_USER_DATA}")
-    options.add_argument(f"--profile-directory={CHROME_PROFILE_DIR}")
     options.add_argument("--window-size=1400,1000")
-    # chromedriver defaults to a mock keychain, which cannot decrypt the
-    # copied cookies. Let Chrome use the real macOS Keychain.
-    options.add_experimental_option("excludeSwitches", ["use-mock-keychain", "password-store"])
+    options.add_argument("--disable-blink-features=AutomationControlled")
+    # Let Chrome use the real macOS Keychain for its own cookie encryption.
+    options.add_experimental_option(
+        "excludeSwitches", ["use-mock-keychain", "password-store", "enable-automation"]
+    )
+    return webdriver.Chrome(options=options)
 
-    driver = webdriver.Chrome(options=options)
+
+def login():
+    """Open the dedicated profile so you can log in to Naukri by hand, once."""
+    driver = build_driver()
+    try:
+        driver.get("https://www.naukri.com/nlogin/login")
+        print("Log in to Naukri in the opened window (waiting up to 5 minutes)...")
+        WebDriverWait(driver, 300).until(
+            lambda d: "naukri.com" in d.current_url
+            and "login" not in d.current_url
+            and any(c["name"] == "nauk_at" for c in d.get_cookies())
+        )
+        time.sleep(5)  # let Chrome flush cookies to disk
+        print("Logged in. Session saved to", CHROME_USER_DATA)
+    finally:
+        driver.quit()
+
+
+def update_naukri():
+    if not CHROME_USER_DATA.exists():
+        raise RuntimeError("No saved session. Run: ./venv/bin/python naukri.py --login")
+    if not RESUME_PATH.exists():
+        raise RuntimeError(f"Resume not found: {RESUME_PATH}")
+
+    driver = build_driver()
 
     try:
         print("Navigating to Naukri Profile...")
@@ -49,10 +70,11 @@ def update_naukri():
         wait = WebDriverWait(driver, 25)
 
         # ---------------- SESSION CHECK ----------------
+        if driver.title == "Access Denied":
+            raise RuntimeError("Naukri blocked the browser (Access Denied). Run without HEADLESS=1.")
         if "login" in driver.current_url:
             raise RuntimeError(
-                "Naukri session expired. Re-run copy_chrome_profile.sh from a "
-                "Chrome that is still logged in to Naukri."
+                "Naukri session expired. Run: ./venv/bin/python naukri.py --login"
             )
 
         # ---------------- UPLOAD ----------------
@@ -87,4 +109,9 @@ def update_naukri():
 
 
 if __name__ == "__main__":
-    update_naukri()
+    import sys
+
+    if "--login" in sys.argv:
+        login()
+    else:
+        update_naukri()

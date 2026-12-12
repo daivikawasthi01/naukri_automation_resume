@@ -7,7 +7,7 @@ Works on macOS with Google Chrome.
 
 ## Requirements
 - macOS
-- Google Chrome, logged in to Naukri
+- Google Chrome
 - Python 3.8 or newer
 
 ## Setup
@@ -24,25 +24,22 @@ Works on macOS with Google Chrome.
 3. Put your resume PDF in the project folder as `Daivik_Awasthi_Resume.pdf`.
    To use another file name, change `RESUME_PATH` in `naukri.py`.
 
-4. Log in to https://www.naukri.com in Chrome, then copy that session:
+4. Log in once. This opens a Chrome window using a dedicated profile (`naukri_profile/`):
 
-       ./copy_chrome_profile.sh
+       ./venv/bin/python naukri.py --login
 
-   - Chrome is open: `FORCE=1 ./copy_chrome_profile.sh`
-   - Chrome profile other than the default: `export CHROME_PROFILE_DIR="Profile 1"` first
-     (the folder name under `~/Library/Application Support/Google/Chrome`), then run the line above.
-
-   This creates `chrome_profile/` in the project folder.
+   Log in to Naukri in that window. The session is saved in `naukri_profile/`, so no email or password is stored anywhere.
 
 5. Run it:
 
        ./venv/bin/python naukri.py
 
-   Success prints `Resume updated successfully`. Set `HEADLESS=1` to run without a visible window.
+   Success prints `Resume updated successfully`.
+   The browser runs with a visible window because Naukri blocks headless Chrome ("Access Denied").
    On failure it saves `error_screenshot.png` to help debugging.
 
 ## Run it every day
-`run_naukri.sh` refreshes the session copy from Chrome, runs the script and appends to `naukri_log.txt`.
+`run_naukri.sh` runs the script and appends to `naukri_log.txt`.
 
     crontab -e
 
@@ -54,10 +51,9 @@ Cron needs permission to run on macOS: System Settings > Privacy & Security > Fu
 The Mac must be awake at the scheduled time.
 
 ## Troubleshooting
-- **"Naukri session expired"**: log in to Naukri in Chrome again, then re-run step 4.
-- **"chrome_profile/ not found"**: run step 4.
+- **"Naukri session expired"**: run `./venv/bin/python naukri.py --login` again.
+- **"No saved session"**: run step 4.
+- **"Access Denied"**: do not set `HEADLESS=1`.
 - **"Resume not found"**: check the file name in step 3.
-- **Keychain prompt on first run**: allow it. Chrome needs the Keychain to read the copied cookies.
-
-## Privacy
-`chrome_profile/` holds your login cookies. It, your resume and the logs are git-ignored. Never commit them.
+- **Keychain prompt on first run**: allow it. Chrome uses the Keychain to encrypt its own cookies.
+- The Mac must be awake and logged in at the scheduled time, since the browser window is visible.
